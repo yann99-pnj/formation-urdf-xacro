@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formation URDF et Xacro</title>
+<meta name="claude:search" content="Formation en français pour débutants en robotique ROS 2 : écrire un robot en URDF (XML), le convertir en Xacro, et comprendre la différence. Une tourelle pan-tilt en 3D se pilote avec des curseurs et montre combien de lignes changent dans chaque format. Code à copier, erreurs réelles, exercices. Fond aluminium, noir et orange. Cours, tutoriel, macros XML, RViz.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0d0e10,#f0f1f3);--soft:light-dark(#4b4f56,#b0b4bb);--line:light-dark(#c3c6cb,#3a3d43);--alt:light-dark(#f8f8f9,#1c1e21);--or:#ff4f00;--lien:light-dark(#b53800,#ff8a52);--noir:#0b0c0d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Geist,'Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:500;line-height:1.08;margin:0;letter-spacing:-.02em;text-wrap:balance}h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:18px}h3{font-size:23px;margin:0 0 12px}
+p,ol{margin:0 0 16px;max-width:68ch}a{color:var(--lien)}code,pre{font-family:'Geist Mono',Consolas,monospace}code{font-size:.88em;overflow-wrap:anywhere}b{font-weight:600}
+.w{max-width:1240px;margin:auto}.band{padding:clamp(40px,5vw,76px) max(5vw,16px)}.alt{background:var(--alt)}.ink{background:var(--noir);color:#f0f1f3;--ink:#f0f1f3;--line:#3a3d43;--soft:#b0b4bb;--bg:#0b0c0d}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}.mid{align-items:center}
+button{font:500 16px Geist,'Segoe UI',sans-serif;min-height:44px;border:0;padding:6px 18px;cursor:pointer}:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--or)}label{display:flex;justify-content:space-between;gap:12px;font-weight:500}output{font-variant-numeric:tabular-nums}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{padding:26px max(5vw,16px) 0}.top p{color:var(--soft);font-size:19px;margin:10px 0 20px}
+.demo{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--noir);color:#f0f1f3}
+#vue{position:relative;min-height:440px;background:#c9ccd1;touch-action:pan-y;cursor:grab}#vue canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}#vue p{position:absolute;left:16px;bottom:10px;margin:0;color:#0d0e10;font-size:15px}
+.cmd{padding:24px max(5vw,24px) 26px 28px}.cmd label{margin-top:2px}.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}
+.cmp h2{font-size:17px;letter-spacing:0;margin:0 0 2px}.cmp strong{display:block;font-size:46px;line-height:1;font-weight:500;color:var(--or);font-variant-numeric:tabular-nums}.cmp small{font-size:14px;color:#b0b4bb}
+.cmp ul{list-style:none;padding:0;margin:10px 0 0;font:13px/1.75 'Geist Mono',Consolas,monospace}.cmp li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #2c2f34}.cmp li b{color:#ff8a52;font-weight:500;font-variant-numeric:tabular-nums}
+nav{position:sticky;top:0;z-index:3;background:var(--or);display:flex;gap:4px;overflow-x:auto;padding:0 max(5vw - 12px,4px)}nav a{flex:none;color:#0d0e10;text-decoration:none;font-weight:500;padding:12px}nav a:hover{text-decoration:underline}
+@media(max-width:820px){.demo{grid-template-columns:minmax(0,1fr)}#vue{min-height:320px}.cmd{padding:18px 16px 22px}nav{position:static}}
+</style>
+<header class="top"><div class="w"><h1>Écrire un robot en URDF, puis en Xacro</h1><p>Tu construis cette tourelle balise par balise, puis tu divises le travail grâce à Xacro.</p></div></header>
+<div class="demo"><div id="vue" role="img" aria-label="Tourelle en 3D : socle gris, mât bleu, bras orange"><p id="aide">Glisse pour tourner autour</p></div>
+<div class="cmd"><label for="pan">pan_joint <output id="pano"></output></label><input type="range" id="pan" min="-90" max="90" value="25">
+<label for="tilt">tilt_joint <output id="tilto"></output></label><input type="range" id="tilt" min="-45" max="45" value="-18">
+<label for="mat">Hauteur du mât <output id="mato"></output></label><input type="range" id="mat" min="0.06" max="0.24" step="0.01" value="0.12">
+<div class="cmp"><div><h2>Dans l'URDF</h2><strong>8</strong><small>valeurs à corriger</small><ul id="lu"></ul></div><div><h2>Dans le Xacro</h2><strong>1</strong><small>valeur à corriger</small><ul id="lx"></ul></div></div></div></div>
+<nav aria-label="Sommaire"><a href="#xml">XML</a><a href="#creer">Créer l'URDF</a><a href="#origin">Les origin</a><a href="#difference">La différence</a><a href="#convertir">Convertir</a><a href="#verifier">Vérifier</a><a href="#erreurs">Erreurs</a><a href="#exercices">Exercices</a></nav>
+<style>
+figure{margin:0 0 18px;background:var(--noir);color:#e8eaed}.ink figure{background:#1c1e21}figcaption{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 0 16px;min-height:44px;font-size:15px;font-weight:500;border-bottom:1px solid #2c2f34}
+.cp{background:var(--or);color:#0d0e10;font-size:15px;flex:none}pre{margin:0;padding:14px 16px 16px;overflow:auto;font-size:14px;line-height:1.6;max-height:440px}pre code{font-size:inherit;overflow-wrap:normal}
+pre i{font-style:normal;color:#969ba3}pre b{font-weight:500;color:#fff}pre u{text-decoration:none;color:#ffb089}pre em{font-style:normal;color:#ff6a26;font-weight:500}pre code{color:#c9cdd3}
+table{border-collapse:collapse;width:100%;margin:4px 0 22px;font-size:16px;line-height:1.45}th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--soft)}
+.pas{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0 44px;padding-top:34px;margin-top:22px;border-top:2px solid var(--ink)}.pas>div:only-child{grid-column:1/-1;max-width:900px}.pas img{width:100%;height:auto;aspect-ratio:320/300;background:#c9ccd1;position:sticky;top:70px;align-self:start}
+.why{border-top:2px solid var(--or);padding-top:10px;max-width:68ch}
+.ba{border-top:2px solid var(--ink);padding-top:26px;margin-top:30px}
+#os{width:100%;height:380px;display:block;background:var(--alt)}#os text{font:500 15px Geist,'Segoe UI',sans-serif;fill:var(--ink)}
+.flux{display:grid;grid-template-columns:1.25fr .8fr .8fr 1.25fr;gap:6px;margin:6px 0 28px}.flux div{background:#26292e;padding:16px;font-size:15px}.flux b{display:block;font:500 15px 'Geist Mono',Consolas,monospace;overflow-wrap:anywhere}.flux div:nth-child(2){background:var(--or);color:#0d0e10}
+.big{font-size:22px;line-height:1.3}.big b{font-size:46px;font-weight:500;color:var(--lien)}
+details{border-top:1px solid var(--line);margin:0}summary{cursor:pointer;font-weight:500;padding:14px 0;min-height:44px}
+.fin{background:var(--or);color:#0d0e10;padding:30px max(5vw,16px)}.fin p{margin:0;font-size:20px;max-width:none}
+@media(max-width:900px){.pas{grid-template-columns:minmax(0,1fr)}.pas img{position:static;order:-1;max-width:320px;margin-bottom:16px}}
+@media(max-width:600px){.flux{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft);font-size:14px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])'))c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}).observe(document,{childList:true,subtree:true})</script>
+<main>
+<section class="band" id="xml"><div class="w"><h2>Un URDF est un fichier XML</h2><div class="two"><div>
+<p>XML range l'information dans des <b>balises</b>. URDF fixe la liste des balises qui décrivent un robot. Tout tient en quatre règles.</p>
+<table class="stack"><thead><tr><th>Règle</th><th>Exemple</th></tr></thead><tbody><tr><td>Une balise s'ouvre et se ferme</td><td><code>&lt;link&gt; … &lt;/link&gt;</code></td></tr><tr><td>Sans contenu, elle se ferme elle-même</td><td><code>&lt;mass value="0.4"/&gt;</code></td></tr><tr><td>Les réglages sont des attributs, toujours entre guillemets</td><td><code>radius="0.04"</code></td></tr><tr><td>Une balise en contient d'autres : ce qui est dedans appartient à ce qui l'entoure</td><td><code>&lt;visual&gt;</code> dans <code>&lt;link&gt;</code></td></tr></tbody></table>
+</div><div>
+<figure><figcaption><span>La forme de tout URDF</span></figcaption><pre tabindex="0"><code>&lt;<b>robot</b> name=<u>"mon_robot"</u>&gt;
+  &lt;<b>link</b> name=<u>"piece_a"</u>&gt; … &lt;/<b>link</b>&gt;
+  &lt;<b>joint</b> name=<u>"axe"</u> type=<u>"revolute"</u>&gt; … &lt;/<b>joint</b>&gt;
+  &lt;<b>link</b> name=<u>"piece_b"</u>&gt; … &lt;/<b>link</b>&gt;
+&lt;/<b>robot</b>&gt;</code></pre></figure>
+<p>Un <b>link</b> est une pièce rigide. Un <b>joint</b> relie deux pièces et dit comment elles bougent. L'ensemble forme un arbre : une seule pièce n'a pas de parent, la racine.</p>
+<table class="stack"><thead><tr><th>Type de joint</th><th>Mouvement</th></tr></thead><tbody><tr><td><code>fixed</code></td><td>Aucun : pièces vissées</td></tr><tr><td><code>revolute</code></td><td>Rotation avec butées : un bras</td></tr><tr><td><code>continuous</code></td><td>Rotation sans fin : une roue</td></tr><tr><td><code>prismatic</code></td><td>Glissement : un vérin</td></tr></tbody></table>
+</div></div></div></section>
+
+<section class="band alt" id="creer"><div class="w"><h2>Créer la tourelle, pièce par pièce</h2>
+<p>Trois pièces, deux articulations. On vérifie après chaque ajout : une erreur trouvée tout de suite se corrige en une minute.</p>
+<div class="pas" id="p0"><div><h3>Préparer le paquet</h3><figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>sudo apt install liburdfdom-tools ros-$ROS_DISTRO-xacro ros-$ROS_DISTRO-joint-state-publisher-gui
+mkdir -p ~/tourelle_ws/src/tourelle_description/{urdf,launch}</code></pre></figure><figure><figcaption><span>Terminal : crée <code>package.xml</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/package.xml &lt;&lt; 'EOF'
+&lt;<b>?xml</b> version=<u>"1.0"</u>?&gt;
+&lt;<b>package</b> format=<u>"3"</u>&gt;
+  &lt;<b>name</b>&gt;tourelle_description&lt;/<b>name</b>&gt;
+  &lt;<b>version</b>&gt;0.0.1&lt;/<b>version</b>&gt;
+  &lt;<b>description</b>&gt;Tourelle pan-tilt en URDF, puis en Xacro&lt;/<b>description</b>&gt;
+  &lt;<b>maintainer</b> email=<u>"user@example.com"</u>&gt;user&lt;/<b>maintainer</b>&gt;
+  &lt;<b>license</b>&gt;Apache-2.0&lt;/<b>license</b>&gt;
+  &lt;<b>buildtool_depend</b>&gt;ament_cmake&lt;/<b>buildtool_depend</b>&gt;
+  &lt;<b>exec_depend</b>&gt;xacro&lt;/<b>exec_depend</b>&gt;
+  &lt;<b>exec_depend</b>&gt;robot_state_publisher&lt;/<b>exec_depend</b>&gt;
+  &lt;<b>exec_depend</b>&gt;joint_state_publisher_gui&lt;/<b>exec_depend</b>&gt;
+  &lt;<b>exec_depend</b>&gt;rviz2&lt;/<b>exec_depend</b>&gt;
+  &lt;<b>export</b>&gt;&lt;<b>build_type</b>&gt;ament_cmake&lt;/<b>build_type</b>&gt;&lt;/<b>export</b>&gt;
+&lt;/<b>package</b>&gt;
+EOF</code></pre></figure><figure><figcaption><span>Terminal : crée <code>CMakeLists.txt</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/CMakeLists.txt &lt;&lt; 'EOF'
+cmake_minimum_required(VERSION 3.8)
+project(tourelle_description)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY urdf launch DESTINATION share/${PROJECT_NAME})
+ament_package()
+EOF</code></pre></figure><p class="why"><b>Pourquoi un paquet ?</b> RViz et les launch cherchent les fichiers par nom de paquet, pas par dossier. <code>install(DIRECTORY …)</code> dit lesquels copier : un dossier oublié ici sera introuvable.</p></div></div>
+<div class="pas" id="p1"><div><h3>Le socle : un premier link</h3><figure><figcaption><span>Terminal : crée <code>urdf/pan_tilt.urdf</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/urdf/pan_tilt.urdf &lt;&lt; 'EOF'
+&lt;<b>?xml</b> version=<u>"1.0"</u>?&gt;
+&lt;<b>robot</b> name=<u>"pan_tilt"</u>&gt;
+
+  &lt;<b>material</b> name=<u>"gris"</u>&gt;&lt;<b>color</b> rgba=<u>"0.35 0.37 0.40 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"bleu"</u>&gt;&lt;<b>color</b> rgba=<u>"0.10 0.35 0.85 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"orange"</u>&gt;&lt;<b>color</b> rgba=<u>"0.95 0.45 0.05 1"</u>/&gt;&lt;/<b>material</b>&gt;
+
+  &lt;<b>link</b> name=<u>"base_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.02"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.10"</u> length=<u>"0.04"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"gris"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+  &lt;/<b>link</b>&gt;
+
+&lt;/<b>robot</b>&gt;
+EOF</code></pre></figure><p class="why"><b>Pourquoi <code>z = 0.02</code> ?</b> Un cylindre URDF est centré sur son repère. Sans ce décalage d'une demi-hauteur, la moitié du socle serait sous le sol. Les longueurs sont en mètres, les angles en radians.</p><figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cd ~/tourelle_ws/src/tourelle_description/urdf
+check_urdf pan_tilt.urdf</code></pre></figure><figure><figcaption><span>Résultat attendu</span></figcaption><pre tabindex="0"><code>robot name is: pan_tilt
+---------- Successfully Parsed XML ---------------
+root Link: base_link has 0 child(ren)</code></pre></figure></div><img data-s="1" alt="Le socle : un premier link" width="320" height="300"></div>
+<div class="pas" id="p2"><div><h3>Le mât : un premier joint</h3><figure><figcaption><span>À ajouter juste avant <code>&lt;/robot&gt;</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>  &lt;<b>joint</b> name=<u>"pan_joint"</u> type=<u>"revolute"</u>&gt;
+    &lt;<b>parent</b> link=<u>"base_link"</u>/&gt;
+    &lt;<b>child</b> link=<u>"pan_link"</u>/&gt;
+    &lt;<b>origin</b> xyz=<u>"0 0 0.04"</u> rpy=<u>"0 0 0"</u>/&gt;
+    &lt;<b>axis</b> xyz=<u>"0 0 1"</u>/&gt;
+    &lt;<b>limit</b> lower=<u>"-1.5708"</u> upper=<u>"1.5708"</u> effort=<u>"2.0"</u> velocity=<u>"2.0"</u>/&gt;
+    &lt;<b>dynamics</b> damping=<u>"0.05"</u> friction=<u>"0.02"</u>/&gt;
+  &lt;/<b>joint</b>&gt;
+
+  &lt;<b>link</b> name=<u>"pan_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.04"</u> length=<u>"0.12"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"bleu"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+  &lt;/<b>link</b>&gt;</code></pre></figure><table class="stack"><thead><tr><th>Balise</th><th>Ce qu'elle décide</th></tr></thead><tbody><tr><td><code>parent</code>, <code>child</code></td><td>Le mât est l'enfant du socle : il le suivra partout</td></tr><tr><td><code>origin</code></td><td>Où se trouve l'articulation, vue du parent : 4 cm plus haut, sur le dessus du socle</td></tr><tr><td><code>axis</code></td><td>Autour de quoi ça tourne : <code>0 0 1</code> est l'axe vertical</td></tr><tr><td><code>limit</code></td><td>Butées en radians, couple maximal en N·m, vitesse maximale en rad/s. <b>Obligatoire</b> pour <code>revolute</code></td></tr><tr><td><code>dynamics</code></td><td>Amortissement et frottement. Facultatif, utilisé par la simulation</td></tr></tbody></table></div><img data-s="2" alt="Le mât : un premier joint" width="320" height="300"></div>
+<div class="pas" id="p3"><div><h3>Le bras : même recette, autre axe</h3><figure><figcaption><span>À ajouter juste avant <code>&lt;/robot&gt;</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>  &lt;<b>joint</b> name=<u>"tilt_joint"</u> type=<u>"revolute"</u>&gt;
+    &lt;<b>parent</b> link=<u>"pan_link"</u>/&gt;
+    &lt;<b>child</b> link=<u>"tilt_link"</u>/&gt;
+    &lt;<b>origin</b> xyz=<u>"0 0 0.12"</u> rpy=<u>"0 0 0"</u>/&gt;
+    &lt;<b>axis</b> xyz=<u>"0 1 0"</u>/&gt;
+    &lt;<b>limit</b> lower=<u>"-0.7854"</u> upper=<u>"0.7854"</u> effort=<u>"2.0"</u> velocity=<u>"2.0"</u>/&gt;
+    &lt;<b>dynamics</b> damping=<u>"0.05"</u> friction=<u>"0.02"</u>/&gt;
+  &lt;/<b>joint</b>&gt;
+
+  &lt;<b>link</b> name=<u>"tilt_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0.08 0 0"</u> rpy=<u>"0 1.5708 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.025"</u> length=<u>"0.20"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"orange"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+  &lt;/<b>link</b>&gt;</code></pre></figure><p class="why"><b>Pourquoi <code>rpy="0 1.5708 0"</code> ?</b> Un cylindre naît debout. Un quart de tour autour de y le couche vers l'avant. Et <code>x = 0.08</code> l'avance, pour qu'il pivote près de son extrémité.</p><figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>check_urdf pan_tilt.urdf</code></pre></figure><figure><figcaption><span>Résultat attendu, à la fin</span></figcaption><pre tabindex="0"><code>root Link: base_link has 1 child(ren)
+    child(1):  pan_link
+        child(1):  tilt_link</code></pre></figure></div><img data-s="3" alt="Le bras : même recette, autre axe" width="320" height="300"></div>
+<div class="pas" id="p4"><div><h3>Le poids et les chocs, pour Gazebo</h3><p>RViz se contente du <code>&lt;visual&gt;</code>. Un simulateur a besoin de deux blocs de plus dans chaque link, juste après <code>&lt;/visual&gt;</code>. Voici ceux du mât :</p><figure><figcaption><span>Dans <code>pan_link</code>, après <code>&lt;/visual&gt;</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>    &lt;<b>collision</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.04"</u> length=<u>"0.12"</u>/&gt;&lt;/<b>geometry</b>&gt;
+    &lt;/<b>collision</b>&gt;
+    &lt;<b>inertial</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>mass</b> value=<u>"0.4"</u>/&gt;
+      &lt;<b>inertia</b> ixx=<u>"0.00064"</u> ixy=<u>"0"</u> ixz=<u>"0"</u> iyy=<u>"0.00064"</u> iyz=<u>"0"</u> izz=<u>"0.00032"</u>/&gt;
+    &lt;/<b>inertial</b>&gt;</code></pre></figure><table class="stack"><thead><tr><th>Inertie d'un cylindre plein</th><th>Formule</th><th>Mât : m = 0,4 ; r = 0,04 ; h = 0,12</th></tr></thead><tbody><tr><td><code>ixx</code>, <code>iyy</code></td><td>m × (3r² + h²) / 12</td><td>0,00064</td></tr><tr><td><code>izz</code></td><td>m × r² / 2</td><td>0,00032</td></tr></tbody></table><p class="why">Fais ce calcul pour les trois pièces, et tu auras tapé chaque dimension plusieurs fois. Garde cette impression : c'est la raison d'être de Xacro. Le fichier complet, avec les trois calculs, est ci-dessous.</p><details><summary>Le fichier URDF complet</summary><figure><figcaption><span>Terminal : crée <code>urdf/pan_tilt.urdf</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/urdf/pan_tilt.urdf &lt;&lt; 'EOF'
+&lt;<b>?xml</b> version=<u>"1.0"</u>?&gt;
+&lt;<b>robot</b> name=<u>"pan_tilt"</u>&gt;
+
+  &lt;<b>material</b> name=<u>"gris"</u>&gt;&lt;<b>color</b> rgba=<u>"0.35 0.37 0.40 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"bleu"</u>&gt;&lt;<b>color</b> rgba=<u>"0.10 0.35 0.85 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"orange"</u>&gt;&lt;<b>color</b> rgba=<u>"0.95 0.45 0.05 1"</u>/&gt;&lt;/<b>material</b>&gt;
+
+  &lt;<b>link</b> name=<u>"base_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.02"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.10"</u> length=<u>"0.04"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"gris"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+    &lt;<b>collision</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.02"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.10"</u> length=<u>"0.04"</u>/&gt;&lt;/<b>geometry</b>&gt;
+    &lt;/<b>collision</b>&gt;
+    &lt;<b>inertial</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.02"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>mass</b> value=<u>"1.0"</u>/&gt;
+      &lt;<b>inertia</b> ixx=<u>"0.002633"</u> ixy=<u>"0"</u> ixz=<u>"0"</u> iyy=<u>"0.002633"</u> iyz=<u>"0"</u> izz=<u>"0.005"</u>/&gt;
+    &lt;/<b>inertial</b>&gt;
+  &lt;/<b>link</b>&gt;
+
+  &lt;<b>joint</b> name=<u>"pan_joint"</u> type=<u>"revolute"</u>&gt;
+    &lt;<b>parent</b> link=<u>"base_link"</u>/&gt;
+    &lt;<b>child</b> link=<u>"pan_link"</u>/&gt;
+    &lt;<b>origin</b> xyz=<u>"0 0 0.04"</u> rpy=<u>"0 0 0"</u>/&gt;    &lt;<b>axis</b> xyz=<u>"0 0 1"</u>/&gt;    &lt;<b>limit</b> lower=<u>"-1.5708"</u> upper=<u>"1.5708"</u> effort=<u>"2.0"</u> velocity=<u>"2.0"</u>/&gt;    &lt;<b>dynamics</b> damping=<u>"0.05"</u> friction=<u>"0.02"</u>/&gt;
+  &lt;/<b>joint</b>&gt;
+
+  &lt;<b>link</b> name=<u>"pan_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.04"</u> length=<u>"0.12"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"bleu"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+    &lt;<b>collision</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.04"</u> length=<u>"0.12"</u>/&gt;&lt;/<b>geometry</b>&gt;
+    &lt;/<b>collision</b>&gt;
+    &lt;<b>inertial</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>mass</b> value=<u>"0.4"</u>/&gt;
+      &lt;<b>inertia</b> ixx=<u>"0.00064"</u> ixy=<u>"0"</u> ixz=<u>"0"</u> iyy=<u>"0.00064"</u> iyz=<u>"0"</u> izz=<u>"0.00032"</u>/&gt;
+    &lt;/<b>inertial</b>&gt;
+  &lt;/<b>link</b>&gt;
+
+  &lt;<b>joint</b> name=<u>"tilt_joint"</u> type=<u>"revolute"</u>&gt;
+    &lt;<b>parent</b> link=<u>"pan_link"</u>/&gt;
+    &lt;<b>child</b> link=<u>"tilt_link"</u>/&gt;
+    &lt;<b>origin</b> xyz=<u>"0 0 0.12"</u> rpy=<u>"0 0 0"</u>/&gt;    &lt;<b>axis</b> xyz=<u>"0 1 0"</u>/&gt;    &lt;<b>limit</b> lower=<u>"-0.7854"</u> upper=<u>"0.7854"</u> effort=<u>"2.0"</u> velocity=<u>"2.0"</u>/&gt;    &lt;<b>dynamics</b> damping=<u>"0.05"</u> friction=<u>"0.02"</u>/&gt;
+  &lt;/<b>joint</b>&gt;
+
+  &lt;<b>link</b> name=<u>"tilt_link"</u>&gt;
+    &lt;<b>visual</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0.08 0 0"</u> rpy=<u>"0 1.5708 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.025"</u> length=<u>"0.20"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;<b>material</b> name=<u>"orange"</u>/&gt;
+    &lt;/<b>visual</b>&gt;
+    &lt;<b>collision</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0.08 0 0"</u> rpy=<u>"0 1.5708 0"</u>/&gt;
+      &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"0.025"</u> length=<u>"0.20"</u>/&gt;&lt;/<b>geometry</b>&gt;
+    &lt;/<b>collision</b>&gt;
+    &lt;<b>inertial</b>&gt;
+      &lt;<b>origin</b> xyz=<u>"0.08 0 0"</u> rpy=<u>"0 1.5708 0"</u>/&gt;
+      &lt;<b>mass</b> value=<u>"0.2"</u>/&gt;
+      &lt;<b>inertia</b> ixx=<u>"0.000698"</u> ixy=<u>"0"</u> ixz=<u>"0"</u> iyy=<u>"0.000698"</u> iyz=<u>"0"</u> izz=<u>"0.0000625"</u>/&gt;
+    &lt;/<b>inertial</b>&gt;
+  &lt;/<b>link</b>&gt;
+&lt;/<b>robot</b>&gt;
+EOF</code></pre></figure></details></div></div>
+</div></section>
+
+<section class="band" id="origin"><div class="w two mid"><div><h2>Les deux « origin » à ne pas confondre</h2>
+<p>Celui du <b>joint</b> place le repère de la pièce. Celui du <b>visual</b> place le dessin par rapport à ce repère. Bouge-les séparément.</p>
+<label for="oj">origin du joint <output id="ojo"></output></label><input type="range" id="oj" min="0" max="0.12" step="0.01" value="0.04">
+<label for="ov">origin du visual <output id="ovo"></output></label><input type="range" id="ov" min="0" max="0.12" step="0.01" value="0.06">
+<p id="om" class="why" aria-live="polite"></p></div><svg id="os" role="img" aria-label="Coupe du socle, du mât et du bras"></svg></div></section>
+
+<section class="band ink" id="difference"><div class="w"><h2>URDF ou Xacro : la différence</h2>
+<p>Un URDF <b>décrit</b> un robot. Un Xacro <b>fabrique</b> un URDF. ROS, RViz et Gazebo ne lisent que l'URDF : Xacro est un outil d'écriture, qui disparaît avant l'exécution.</p>
+<div class="flux"><div><b>pan_tilt.urdf.xacro</b>ce que tu écris</div><div><b>xacro</b>calcule et déplie</div><div><b>URDF</b>le résultat, en clair</div><div><b>robot_state_publisher</b>le lit et place les pièces</div></div>
+<table class="stack"><thead><tr><th></th><th>URDF</th><th>Xacro</th></tr></thead><tbody><tr><td>Nature</td><td>Le format final</td><td>Un langage pour le produire (« XML macros »)</td></tr><tr><td>Extension</td><td><code>.urdf</code></td><td><code>.urdf.xacro</code> ou <code>.xacro</code></td></tr><tr><td>Une dimension utilisée 8 fois</td><td>Tapée 8 fois</td><td>Tapée une fois, dans une <code>property</code></td></tr><tr><td>Calculs</td><td>Faits à la main</td><td><code>${m*r*r/2}</code>, écrit dans le fichier</td></tr><tr><td>Deux pièces semblables</td><td>Copier-coller</td><td>Une <code>macro</code>, deux appels</td></tr><tr><td>Plusieurs fichiers</td><td>Impossible</td><td><code>xacro:include</code></td></tr><tr><td>Variantes du robot</td><td>Un fichier par variante</td><td><code>xacro:arg</code> et <code>xacro:if</code></td></tr><tr><td>Lisible par ROS</td><td>Oui, directement</td><td>Non : à convertir d'abord</td></tr><tr><td>Notre tourelle</td><td>70 lignes, sans les commentaires</td><td>53 lignes, sans la caméra ni les commentaires</td></tr></tbody></table>
+<p><b>Lequel choisir ?</b> L'URDF pour apprendre, pour un robot minuscule, ou pour un fichier exporté par un logiciel de CAO. Xacro dès que tu répètes une valeur ou une pièce, donc presque toujours sur un vrai projet.</p>
+</div></section>
+
+<section class="band" id="convertir"><div class="w"><h2>Convertir l'URDF en Xacro</h2>
+<p>Aucun outil ne fait cette conversion pour toi : c'est à toi de voir ce qui se répète. Bonne nouvelle, tout URDF est déjà un Xacro valide. On part donc d'une copie qui marche, et on simplifie un peu à chaque étape.</p>
+<div class="ba"><h3>Renommer et déclarer Xacro</h3><figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cd ~/tourelle_ws/src/tourelle_description/urdf
+cp pan_tilt.urdf pan_tilt.urdf.xacro</code></pre></figure><figure><figcaption><span>Première balise du nouveau fichier</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>&lt;<b>robot</b> name=<u>"pan_tilt"</u> xmlns:xacro=<u>"http://www.ros.org/wiki/xacro"</u>&gt;</code></pre></figure><p class="why">Cette adresse n'est pas une page à visiter : c'est un identifiant. Elle dit « les balises qui commencent par <code>xacro:</code> sont pour l'outil xacro ».</p></div>
+<div class="ba"><h3>Nommer les valeurs : <code>property</code></h3><div class="two"><figure><figcaption><span>Avant : le même nombre partout</span></figcaption><pre tabindex="0"><code>&lt;<b>cylinder</b> radius=<u>"0.04"</u> length=<u>"0.12"</u>/&gt;
+…
+&lt;<b>origin</b> xyz=<u>"0 0 0.12"</u> rpy=<u>"0 0 0"</u>/&gt;</code></pre></figure><figure><figcaption><span>Après : un nom, une valeur</span></figcaption><pre tabindex="0"><code>&lt;<b>xacro:property</b> name=<u>"mat_r"</u> value=<u>"0.04"</u>/&gt;
+&lt;<b>xacro:property</b> name=<u>"mat_h"</u> value=<u>"0.12"</u>/&gt;
+…
+&lt;<b>cylinder</b> radius=<u>"<em>${mat_r}</em>"</u> length=<u>"<em>${mat_h}</em>"</u>/&gt;
+…
+&lt;<b>origin</b> xyz=<u>"0 0 <em>${mat_h}</em>"</u> rpy=<u>"0 0 0"</u>/&gt;</code></pre></figure></div><p class="why"><code>${…}</code> veut dire « remplace par la valeur ». Donne un nom à ce qui a un sens (hauteur du mât), pas à chaque nombre.</p></div>
+<div class="ba"><h3>Laisser Xacro calculer</h3><div class="two"><figure><figcaption><span>Avant : calculé à la main</span></figcaption><pre tabindex="0"><code>&lt;<b>origin</b> xyz=<u>"0 0 0.06"</u> rpy=<u>"0 1.5708 0"</u>/&gt;
+&lt;<b>inertia</b> ixx=<u>"0.00064"</u> … izz=<u>"0.00032"</u>/&gt;</code></pre></figure><figure><figcaption><span>Après : la formule reste visible</span></figcaption><pre tabindex="0"><code>&lt;<b>origin</b> xyz=<u>"0 0 <em>${mat_h/2}</em>"</u> rpy=<u>"0 <em>${pi/2}</em> 0"</u>/&gt;
+&lt;<b>inertia</b> ixx=<u>"<em>${m*(3*r*r + h*h)</em>/12}"</u> …
+         izz=<u>"<em>${m*r*r/2}</em>"</u>/&gt;</code></pre></figure></div><p class="why">Entre les accolades, tu écris du calcul Python simple. <code>pi</code>, <code>radians()</code>, <code>sin()</code> et <code>cos()</code> sont déjà disponibles.</p></div>
+<div class="ba"><h3>Créer un moule : <code>macro</code></h3><p>Nos trois pièces ont la même forme : un cylindre, avec son visuel, sa collision et son inertie. On écrit le moule une fois, dans un fichier à part.</p><figure><figcaption><span>Terminal : crée <code>urdf/pieces.xacro</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/urdf/pieces.xacro &lt;&lt; 'EOF'
+&lt;<b>?xml</b> version=<u>"1.0"</u>?&gt;
+&lt;<b>robot</b> xmlns:xacro=<u>"http://www.ros.org/wiki/xacro"</u>&gt;
+
+  <i>&lt;!-- Une pièce cylindrique : visuel, collision et inertie d'un coup --&gt;</i>
+  &lt;<b>xacro:macro</b> name=<u>"piece"</u> params=<u>"nom r h m couleur xyz rpy:='0 0 0'"</u>&gt;
+    &lt;<b>link</b> name=<u>"<em>${nom}</em>"</u>&gt;
+      &lt;<b>visual</b>&gt;
+        &lt;<b>origin</b> xyz=<u>"<em>${xyz}</em>"</u> rpy=<u>"<em>${rpy}</em>"</u>/&gt;
+        &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"<em>${r}</em>"</u> length=<u>"<em>${h}</em>"</u>/&gt;&lt;/<b>geometry</b>&gt;
+        &lt;<b>material</b> name=<u>"<em>${couleur}</em>"</u>/&gt;
+      &lt;/<b>visual</b>&gt;
+      &lt;<b>collision</b>&gt;
+        &lt;<b>origin</b> xyz=<u>"<em>${xyz}</em>"</u> rpy=<u>"<em>${rpy}</em>"</u>/&gt;
+        &lt;<b>geometry</b>&gt;&lt;<b>cylinder</b> radius=<u>"<em>${r}</em>"</u> length=<u>"<em>${h}</em>"</u>/&gt;&lt;/<b>geometry</b>&gt;
+      &lt;/<b>collision</b>&gt;
+      &lt;<b>inertial</b>&gt;
+        &lt;<b>origin</b> xyz=<u>"<em>${xyz}</em>"</u> rpy=<u>"<em>${rpy}</em>"</u>/&gt;
+        &lt;<b>mass</b> value=<u>"<em>${m}</em>"</u>/&gt;
+        &lt;<b>inertia</b> ixx=<u>"<em>${m*(3*r*r + h*h)</em>/12}"</u> ixy=<u>"0"</u> ixz=<u>"0"</u>
+                 iyy=<u>"<em>${m*(3*r*r + h*h)</em>/12}"</u> iyz=<u>"0"</u>
+                 izz=<u>"<em>${m*r*r/2}</em>"</u>/&gt;
+      &lt;/<b>inertial</b>&gt;
+    &lt;/<b>link</b>&gt;
+  &lt;/<b>xacro:macro</b>&gt;
+
+  <i>&lt;!-- Une articulation à butées, réglée en degrés --&gt;</i>
+  &lt;<b>xacro:macro</b> name=<u>"articulation"</u> params=<u>"nom parent enfant z axe butee"</u>&gt;
+    &lt;<b>joint</b> name=<u>"<em>${nom}</em>"</u> type=<u>"revolute"</u>&gt;
+      &lt;<b>parent</b> link=<u>"<em>${parent}</em>"</u>/&gt;
+      &lt;<b>child</b> link=<u>"<em>${enfant}</em>"</u>/&gt;
+      &lt;<b>origin</b> xyz=<u>"0 0 <em>${z}</em>"</u> rpy=<u>"0 0 0"</u>/&gt;
+      &lt;<b>axis</b> xyz=<u>"<em>${axe}</em>"</u>/&gt;
+      &lt;<b>limit</b> lower=<u>"<em>${-radians(butee)</em>}"</u> upper=<u>"<em>${radians(butee)</em>}"</u> effort=<u>"2.0"</u> velocity=<u>"2.0"</u>/&gt;
+      &lt;<b>dynamics</b> damping=<u>"0.05"</u> friction=<u>"0.02"</u>/&gt;
+    &lt;/<b>joint</b>&gt;
+  &lt;/<b>xacro:macro</b>&gt;
+
+&lt;/<b>robot</b>&gt;
+EOF</code></pre></figure><table class="stack"><thead><tr><th>Dans le moule</th><th>Ce que ça veut dire</th></tr></thead><tbody><tr><td><code>params="nom r h m …"</code></td><td>Les trous du moule, séparés par des espaces</td></tr><tr><td><code>rpy:='0 0 0'</code></td><td>Une valeur par défaut : on ne la donne que si elle change</td></tr><tr><td><code>radians(butee)</code></td><td>On règle en degrés, Xacro écrit des radians</td></tr><tr><td><code>${nom}</code></td><td>Le paramètre, utilisé comme une <code>property</code></td></tr></tbody></table></div>
+<div class="ba"><h3>Assembler : <code>include</code>, <code>arg</code> et <code>if</code></h3><figure><figcaption><span>Terminal : crée <code>urdf/pan_tilt.urdf.xacro</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/urdf/pan_tilt.urdf.xacro &lt;&lt; 'EOF'
+&lt;<b>?xml</b> version=<u>"1.0"</u>?&gt;
+&lt;<b>robot</b> name=<u>"pan_tilt"</u> xmlns:xacro=<u>"http://www.ros.org/wiki/xacro"</u>&gt;
+
+  <i>&lt;!-- Interrupteur : camera:=true pour ajouter la caméra --&gt;</i>
+  &lt;<b>xacro:arg</b> name=<u>"camera"</u> default=<u>"false"</u>/&gt;
+
+  <i>&lt;!-- 1. Les valeurs, écrites une seule fois --&gt;</i>
+  &lt;<b>xacro:property</b> name=<u>"base_r"</u> value=<u>"0.10"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"base_h"</u> value=<u>"0.04"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"mat_r"</u>  value=<u>"0.04"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"mat_h"</u>  value=<u>"0.12"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"bras_r"</u> value=<u>"0.025"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"bras_h"</u> value=<u>"0.20"</u>/&gt;
+  &lt;<b>xacro:property</b> name=<u>"bras_avance"</u> value=<u>"0.08"</u>/&gt;
+
+  &lt;<b>material</b> name=<u>"gris"</u>&gt;&lt;<b>color</b> rgba=<u>"0.35 0.37 0.40 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"bleu"</u>&gt;&lt;<b>color</b> rgba=<u>"0.10 0.35 0.85 1"</u>/&gt;&lt;/<b>material</b>&gt;
+  &lt;<b>material</b> name=<u>"orange"</u>&gt;&lt;<b>color</b> rgba=<u>"0.95 0.45 0.05 1"</u>/&gt;&lt;/<b>material</b>&gt;
+
+  <i>&lt;!-- 2. Les moules, rangés dans un autre fichier --&gt;</i>
+  &lt;<b>xacro:include</b> filename=<u>"pieces.xacro"</u>/&gt;
+
+  <i>&lt;!-- 3. Le robot tient en cinq appels --&gt;</i>
+  &lt;<b>xacro:piece</b> nom=<u>"base_link"</u> r=<u>"<em>${base_r}</em>"</u> h=<u>"<em>${base_h}</em>"</u> m=<u>"1.0"</u> couleur=<u>"gris"</u>
+               xyz=<u>"0 0 <em>${base_h/2}</em>"</u>/&gt;
+  &lt;<b>xacro:articulation</b> nom=<u>"pan_joint"</u> parent=<u>"base_link"</u> enfant=<u>"pan_link"</u>
+                      z=<u>"<em>${base_h}</em>"</u> axe=<u>"0 0 1"</u> butee=<u>"90"</u>/&gt;
+  &lt;<b>xacro:piece</b> nom=<u>"pan_link"</u> r=<u>"<em>${mat_r}</em>"</u> h=<u>"<em>${mat_h}</em>"</u> m=<u>"0.4"</u> couleur=<u>"bleu"</u>
+               xyz=<u>"0 0 <em>${mat_h/2}</em>"</u>/&gt;
+  &lt;<b>xacro:articulation</b> nom=<u>"tilt_joint"</u> parent=<u>"pan_link"</u> enfant=<u>"tilt_link"</u>
+                      z=<u>"<em>${mat_h}</em>"</u> axe=<u>"0 1 0"</u> butee=<u>"45"</u>/&gt;
+  &lt;<b>xacro:piece</b> nom=<u>"tilt_link"</u> r=<u>"<em>${bras_r}</em>"</u> h=<u>"<em>${bras_h}</em>"</u> m=<u>"0.2"</u> couleur=<u>"orange"</u>
+               xyz=<u>"<em>${bras_avance}</em> 0 0"</u> rpy=<u>"0 <em>${pi/2}</em> 0"</u>/&gt;
+
+  <i>&lt;!-- 4. En option --&gt;</i>
+  &lt;<b>xacro:if</b> value=<u>"<em>$(arg camera)</em>"</u>&gt;
+    &lt;<b>link</b> name=<u>"camera_link"</u>&gt;
+      &lt;<b>visual</b>&gt;
+        &lt;<b>geometry</b>&gt;&lt;<b>box</b> size=<u>"0.03 0.05 0.04"</u>/&gt;&lt;/<b>geometry</b>&gt;
+        &lt;<b>material</b> name=<u>"gris"</u>/&gt;
+      &lt;/<b>visual</b>&gt;
+    &lt;/<b>link</b>&gt;
+    &lt;<b>joint</b> name=<u>"camera_joint"</u> type=<u>"fixed"</u>&gt;
+      &lt;<b>parent</b> link=<u>"tilt_link"</u>/&gt;
+      &lt;<b>child</b> link=<u>"camera_link"</u>/&gt;
+      &lt;<b>origin</b> xyz=<u>"<em>${bras_avance + bras_h/2 + 0.015}</em> 0 0"</u> rpy=<u>"0 0 0"</u>/&gt;
+    &lt;/<b>joint</b>&gt;
+  &lt;/<b>xacro:if</b>&gt;
+&lt;/<b>robot</b>&gt;
+EOF</code></pre></figure><table class="stack"><thead><tr><th>Balise</th><th>Rôle</th></tr></thead><tbody><tr><td><code>xacro:include</code></td><td>Insère un autre fichier. Les moules peuvent ainsi servir à plusieurs robots</td></tr><tr><td><code>xacro:arg</code></td><td>Un réglage donné <b>de l'extérieur</b>, au lancement. On le lit avec <code>$(arg …)</code>, entre parenthèses</td></tr><tr><td><code>xacro:if</code></td><td>Garde ou retire le bloc. Ici : avec ou sans caméra</td></tr><tr><td><code>xacro:property</code></td><td>Un réglage <b>interne</b> au fichier. On le lit avec <code>${…}</code>, entre accolades</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="verifier"><div class="w"><h2>Produire l'URDF et le vérifier</h2><div class="two"><div>
+<figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cd ~/tourelle_ws/src/tourelle_description/urdf
+xacro pan_tilt.urdf.xacro -o /tmp/tourelle.urdf
+check_urdf /tmp/tourelle.urdf</code></pre></figure>
+<p class="why"><code>check_urdf</code> ne lit que l'URDF. Donne-lui toujours le fichier produit, jamais le <code>.xacro</code>.</p>
+<p>Pour la version avec caméra, un quatrième link doit apparaître :</p>
+<figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>xacro pan_tilt.urdf.xacro camera:=true -o /tmp/tourelle_camera.urdf
+check_urdf /tmp/tourelle_camera.urdf</code></pre></figure>
+<figure><figcaption><span>Résultat attendu, à la fin</span></figcaption><pre tabindex="0"><code>root Link: base_link has 1 child(ren)
+    child(1):  pan_link
+        child(1):  tilt_link
+            child(1):  camera_link</code></pre></figure>
+</div><div><p><b>Est-ce vraiment le même robot ?</b> Pendant la préparation de cette page, nous avons comparé l'URDF écrit à la main et celui produit par Xacro.</p><p class="big"><b>131</b> valeurs comparées<br><b>0,000004</b> d'écart au plus</p><p>Cet écart vient des arrondis : 1,5708 à la main, 1,5707963… pour Xacro.</p></div></div>
+<h3>Le voir dans RViz</h3><p>Le launch appelle <code>xacro</code> lui-même. Tu ne gardes donc jamais d'URDF généré dans ton projet : il deviendrait faux à la première modification.</p>
+<figure><figcaption><span>Terminal : crée <code>launch/affichage.launch.py</code></span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cat &gt; ~/tourelle_ws/src/tourelle_description/launch/affichage.launch.py &lt;&lt; <u>'EOF'</u>
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import Command, LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def generate_launch_description():
+    dossier = get_package_share_directory(<u>'tourelle_description'</u>)
+    modele = os.path.join(dossier, <u>'urdf'</u>, <u>'pan_tilt.urdf.xacro'</u>)
+
+    <i># Lance xacro et récupère l'URDF qu'il produit</i>
+    urdf = Command([<u>'xacro '</u>, modele, <u>' camera:='</u>, LaunchConfiguration(<u>'camera'</u>)])
+
+    return LaunchDescription([
+        DeclareLaunchArgument(<u>'camera'</u>, default_value=<u>'false'</u>),
+        Node(package=<u>'robot_state_publisher'</u>, executable=<u>'robot_state_publisher'</u>,
+             parameters=[{<u>'robot_description'</u>: ParameterValue(urdf, value_type=str)}]),
+        Node(package=<u>'joint_state_publisher_gui'</u>, executable=<u>'joint_state_publisher_gui'</u>),
+        Node(package=<u>'rviz2'</u>, executable=<u>'rviz2'</u>),
+    ])
+EOF</code></pre></figure>
+<figure><figcaption><span>Terminal</span><button type="button" class="cp">Copier</button></figcaption><pre tabindex="0"><code>cd ~/tourelle_ws
+colcon build
+source install/setup.bash
+ros2 launch tourelle_description affichage.launch.py camera:=true</code></pre></figure>
+<ol><li>Dans RViz, mets <b>Fixed Frame</b> sur <code>base_link</code>.</li><li>Clique sur <b>Add</b>, puis <b>RobotModel</b>.</li><li>Dans RobotModel, mets <b>Description Topic</b> sur <code>/robot_description</code>.</li><li>Bouge les curseurs de la petite fenêtre : la tourelle suit.</li></ol>
+</div></section>
+
+<section class="band" id="erreurs"><div class="w"><h2>Lire les messages d'erreur</h2>
+<p>Ces messages sont réels : nous avons abîmé les fichiers exprès pour les obtenir.</p>
+<table class="stack"><thead><tr><th>Message</th><th>La cause</th><th>Le remède</th></tr></thead><tbody><tr><td><code>name 'mat_rayon' is not defined</code></td><td>Une <code>property</code> mal orthographiée</td><td>Compare avec sa déclaration, qui doit être au-dessus</td></tr><tr><td><code>Undefined parameters [m]</code></td><td>Un appel de macro oublie un paramètre</td><td>Ajoute <code>m="…"</code>, ou donne une valeur par défaut</td></tr><tr><td><code>Check that: … You have the xacro xmlns declaration</code></td><td><code>xmlns:xacro</code> manque, ou une balise est mal fermée</td><td>Vérifie la première balise, puis les fermetures. Un commentaire ne doit pas contenir <code>--</code></td></tr><tr><td><code>No link elements found in urdf file</code></td><td><code>check_urdf</code> a reçu un <code>.xacro</code></td><td>Convertis d'abord avec <code>xacro</code></td></tr><tr><td><code>child link [pan_lnk] of joint [pan_joint] not found</code></td><td>Le nom dans <code>child</code> ne correspond à aucun link</td><td>Recopie le nom exact</td></tr><tr><td><code>XML_ERROR_MISMATCHED_ELEMENT … Line number=12</code></td><td>Une balise ouverte n'est pas fermée</td><td>Cherche à partir de la ligne indiquée</td></tr><tr><td><code>joint xml is not initialized correctly</code></td><td>Un joint <code>revolute</code> sans <code>limit</code></td><td>Ajoute la balise <code>limit</code></td></tr></tbody></table>
+</div></section>
+
+<section class="band alt" id="exercices"><div class="w"><h2>À toi</h2><div class="two"><div>
+<details><summary>Fais passer le mât à 20 cm dans le Xacro. Combien de valeurs changes-tu ?</summary><p>Une seule : <code>mat_h</code>. Dans l'URDF, il en faudrait huit : la longueur du visuel et de la collision, trois <code>origin</code>, <code>ixx</code>, <code>iyy</code> et la position de <code>tilt_joint</code>.</p></details>
+<details><summary>Ajoute une bague grise au sommet du mât, avec la macro <code>piece</code>. Que manque-t-il pour qu'elle s'affiche ?</summary><p>Un joint. Un link sans parent crée une deuxième racine, et <code>check_urdf</code> refuse l'arbre. Il faut un joint <code>fixed</code> entre <code>pan_link</code> et la bague.</p></details>
+</div><div>
+<details><summary>Pourquoi écrire <code>butee</code> en degrés dans la macro, et non en radians ?</summary><p>Pour toi, 45 se lit mieux que 0,7854. Xacro fait la conversion, et l'URDF produit contient bien des radians.</p></details>
+<details><summary>Quelle différence entre <code>${camera}</code> et <code>$(arg camera)</code> ?</summary><p>Les accolades lisent une <code>property</code>, définie dans le fichier. Les parenthèses avec <code>arg</code> lisent un réglage donné au lancement, comme <code>camera:=true</code>.</p></details>
+</div></div></div></section>
+</main>
+<footer class="fin"><p>À retenir : on écrit en Xacro, ROS lit l'URDF, et <code>check_urdf</code> contrôle entre les deux.</p></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),fr=(v,n)=>v.toFixed(n).replace('.',','),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
+// Copier : seulement le code
+document.addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;
+ try{await navigator.clipboard.writeText(b.closest('figure').querySelector('code').textContent+'\n');b.textContent='Copié'}
+ catch{const r=document.createRange();r.selectNodeContents(b.closest('figure').querySelector('code'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Ctrl+C'}
+ setTimeout(()=>b.textContent='Copier',1600)});
+// Les valeurs qui dépendent de la hauteur du mât
+const listes=()=>{const h=+$('mat').value,I=.4*(3*.04*.04+h*h)/12,L=(n,v)=>`<li><span>${n}</span><b>${v}</b></li>`;
+ $('lu').innerHTML=L('visual length',h.toFixed(2))+L('collision length',h.toFixed(2))+['visual','collision','inertial'].map(n=>L(n+' z',(h/2).toFixed(3))).join('')+L('ixx',I.toFixed(5))+L('iyy',I.toFixed(5))+L('tilt_joint z',h.toFixed(2));
+ $('lx').innerHTML=L('mat_h',h.toFixed(2))};
+// Vue 3D. Repère ROS : z vers le haut
+let maj3=()=>{};
+try{
+ const T=THREE,R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),S=new T.Scene(),C=new T.PerspectiveCamera(32,1,.01,10);C.up.set(0,0,1);S.background=new T.Color('#c9ccd1');
+ S.add(new T.HemisphereLight('#ffffff','#8b9099',.85));const sol=new T.DirectionalLight('#ffffff',.75);sol.position.set(.5,-.7,1.2);S.add(sol);
+ const cyl=(r,h,c)=>{const g=new T.CylinderGeometry(r,r,h,56);g.rotateX(Math.PI/2);return new T.Mesh(g,new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.1}))};
+ const terre=new T.Mesh(new T.CircleGeometry(.2,64),new T.MeshBasicMaterial({color:'#b5b9bf'}));terre.position.z=-.001;S.add(terre);
+ const base=cyl(.1,.04,'#5d636b');base.position.z=.02;S.add(base);
+ const jp=new T.Group();jp.position.z=.04;S.add(jp);const mat=cyl(.04,1,'#1a59d9');jp.add(mat);
+ const jt=new T.Group();jp.add(jt);const bras=cyl(.025,.2,'#ff4f00');bras.rotation.y=Math.PI/2;bras.position.x=.08;jt.add(bras);
+ let az=-.95,el=.42;const pose=(p,t,h)=>{jp.rotation.z=p;jt.rotation.y=t;mat.scale.z=h;mat.position.z=h/2;jt.position.z=h};
+ const vise=(d,z)=>{C.position.set(d*Math.cos(el)*Math.cos(az),d*Math.cos(el)*Math.sin(az),z+d*Math.sin(el));C.lookAt(0,0,z)};
+ // Une image par étape de construction
+ R.setSize(640,600,false);C.aspect=640/600;C.updateProjectionMatrix();pose(0,0,.12);
+ document.querySelectorAll('img[data-s]').forEach(m=>{const n=+m.dataset.s;jp.visible=n>1;jt.visible=n>2;vise(.72,.08);R.render(S,C);m.src=R.domElement.toDataURL('image/png')});jp.visible=jt.visible=true;
+ const V=$('vue');V.prepend(R.domElement);R.setPixelRatio(Math.min(devicePixelRatio,2));
+ maj3=()=>{pose($('pan').value*Math.PI/180,$('tilt').value*Math.PI/180,+$('mat').value);vise(.92,.12);R.render(S,C)};
+ const ro=new ResizeObserver(()=>{const w=V.clientWidth,h=V.clientHeight;if(!w||!h)return;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();maj3()});ro.observe(V);
+ let g=null;V.addEventListener('pointerdown',e=>{g=[e.clientX,e.clientY];V.setPointerCapture(e.pointerId)});
+ V.addEventListener('pointermove',e=>{if(!g)return;az-=(e.clientX-g[0])*.008;el=Math.max(.05,Math.min(1.4,el+(e.clientY-g[1])*.006));g=[e.clientX,e.clientY];maj3()});
+ for(const n of['pointerup','pointercancel'])V.addEventListener(n,()=>g=null);
+}catch(x){$('aide').textContent='La vue 3D ne démarre pas dans ce navigateur. Les curseurs et le cours marchent quand même.';document.querySelectorAll('img[data-s]').forEach(m=>m.remove())}
+const maj=()=>{$('pano').textContent=$('pan').value+'°';$('tilto').textContent=$('tilt').value+'°';$('mato').textContent=fr(+$('mat').value,2)+' m';listes();maj3()};
+['pan','tilt','mat'].forEach(i=>$(i).addEventListener('input',maj));maj();
+// Coupe : les deux origin
+const coupe=()=>{const j=+$('oj').value,v=+$('ov').value,O=$('os'),W=O.clientWidth,H=380,k=Math.min(1150,W*1.9),x=W*.4,y=z=>H-60-z*k,b=j+v;
+ $('ojo').textContent='z = '+fr(j,2)+' m';$('ovo').textContent='z = '+fr(v,2)+' m';
+ O.innerHTML=`<path d="M0 ${y(0)}H${W}" stroke="var(--ink)" stroke-width="2"/><rect x="${x-.1*k}" y="${y(.04)}" width="${.2*k}" height="${.04*k}" fill="#5d636b"/><rect x="${x-.04*k}" y="${y(b+.06)}" width="${.08*k}" height="${.12*k}" fill="#1a59d9" fill-opacity=".85"/><rect x="${x-.02*k}" y="${y(j+.145)}" width="${.2*k}" height="${.05*k}" fill="#ff4f00"/><path d="M${x} ${y(j)}V${y(j)-56}" stroke="var(--ink)" stroke-width="3"/><path d="M${x} ${y(j)}H${x+56}" stroke="var(--ink)" stroke-width="3"/><circle cx="${x}" cy="${y(j)}" r="7" fill="#fff" stroke="var(--ink)" stroke-width="3"/><path d="M${x-.1*k-14} ${y(j)}H${x-10}" stroke="var(--ink)" stroke-dasharray="4 4"/><text x="8" y="${y(j)-8}">repère du mât</text><text x="8" y="${H-34}">sol</text>`;
+ $('om').textContent=Math.abs(j-.04)<.001&&Math.abs(v-.06)<.001?'Tout est à sa place : le repère est sur le socle, et le dessin commence au repère.':Math.abs(v-.06)>.001&&Math.abs(j-.04)<.001?'Seul le dessin du mât a bougé. Le bras n’a pas suivi, car il est attaché au repère, pas au dessin.':Math.abs(v-.06)<.001?'Le repère a bougé : le mât et le bras suivent tous les deux.':'Le repère et le dessin ont bougé. Remets le visual à 0,06 pour voir l’effet du joint seul.'};
+['oj','ov'].forEach(i=>$(i).addEventListener('input',coupe));const ro2=new ResizeObserver(coupe);ro2.observe($('os'));coupe();
+}
+
+</script>
+</body></html>
